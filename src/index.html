@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Gastos">
+<meta name="theme-color" content="#0f172a">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Gastos</title>
+<style>
+:root{--bg:#f1f5f9;--card:#fff;--tx:#0f172a;--mu:#64748b;--ac:#4f46e5;--bd:#e2e8f0}
+@media(prefers-color-scheme:dark){:root{--bg:#0f172a;--card:#1e293b;--tx:#f1f5f9;--mu:#94a3b8;--bd:#334155}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font:16px -apple-system,system-ui,sans-serif;background:var(--bg);color:var(--tx);padding:env(safe-area-inset-top) 0 calc(70px + env(safe-area-inset-bottom))}
+main{max-width:640px;margin:auto;padding:14px}
+h1{font-size:24px;margin:8px 0 14px}h2{font-size:17px;margin:0 0 10px}
+.card{background:var(--card);border-radius:14px;padding:14px;margin-bottom:12px;border:1px solid var(--bd)}
+label{display:block;font-size:13px;color:var(--mu);margin:10px 0 4px}
+input,select,button{font:inherit;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx)}
+.row{display:flex;gap:8px}.row>*{flex:1}.row>.sm{flex:0 0 52px}
+.btn{background:var(--ac);color:#fff;border:0;font-weight:600;margin-top:14px}
+.ghost{background:none;border:1px solid var(--bd);width:auto;padding:6px 10px;font-size:14px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--bd);padding-bottom:env(safe-area-inset-bottom)}
+nav button{border:0;background:none;padding:10px 0;font-size:12px;color:var(--mu);border-radius:0}
+nav button.on{color:var(--ac);font-weight:700}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.chip{width:auto;padding:6px 11px;border-radius:99px;font-size:14px}.chip.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.item{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--bd);gap:8px}
+.item:last-child{border:0}.item small{color:var(--mu);display:block}
+.big{font-size:30px;font-weight:700}.kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.kpis div{background:var(--bg);border-radius:10px;padding:10px}.kpis small{color:var(--mu)}
+.hide{display:none}canvas{max-height:260px}
+#toast{position:fixed;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:#16a34a;color:#fff;padding:8px 16px;border-radius:99px;opacity:0;transition:.3s;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="toast">Guardado ✓</div>
+<main>
+<!-- AÑADIR -->
+<section id="v-add">
+<h1>Nuevo gasto</h1>
+<form class="card" id="f">
+<label>Importe</label>
+<div class="row"><input id="amt" type="number" step="0.01" inputmode="decimal" required placeholder="0,00"><select id="cur" style="flex:0 0 100px"></select></div>
+<label>Fecha</label><input id="date" type="date" required>
+<label>Categoría</label>
+<div class="row"><select id="cat" required></select><button type="button" class="sm" data-new="cats">＋</button></div>
+<label>Método de pago</label>
+<div class="row"><select id="pay" required></select><button type="button" class="sm" data-new="pay">＋</button></div>
+<label>Descripción</label><input id="desc" placeholder="Opcional">
+<button class="btn">Guardar gasto</button>
+</form>
+</section>
+
+<!-- HISTORIAL -->
+<section id="v-hist" class="hide"><h1>Historial</h1><div class="card" id="hist"></div></section>
+
+<!-- ESTADÍSTICAS -->
+<section id="v-stats" class="hide">
+<h1>Estadísticas</h1>
+<div class="card">
+<label style="margin-top:0">Periodo</label>
+<select id="per">
+<option value="m0">Este mes</option><option value="m1">Mes pasado</option><option value="d30">Últimos 30 días</option>
+<option value="y0">Este año</option><option value="d365">Últimos 12 meses</option><option value="all">Todo</option><option value="x">Personalizado</option>
+</select>
+<div class="row"><div><label>Desde</label><input type="date" id="from"></div><div><label>Hasta</label><input type="date" id="to"></div></div>
+<label>Un mes concreto</label><input type="month" id="month">
+<label>Días de la semana</label><div class="chips" id="wd"></div>
+<label>Categoría</label><select id="fcat"></select>
+</div>
+<div class="card"><div class="kpis" id="kpi"></div><div id="curtot" style="color:var(--mu);font-size:13px;margin-top:8px"></div></div>
+<div class="card"><h2>Por categoría</h2><canvas id="c1"></canvas><div id="catlist"></div></div>
+<div class="card"><h2>Evolución</h2><canvas id="c2"></canvas></div>
+<div class="card"><h2>Por día de la semana</h2><canvas id="c3"></canvas></div>
+<div class="card"><h2>Por método de pago</h2><canvas id="c4"></canvas></div>
+</section>
+
+<!-- AJUSTES -->
+<section id="v-set" class="hide">
+<h1>Ajustes</h1>
+<div class="card"><h2>Moneda de las estadísticas</h2><select id="base"></select>
+<label>Tipos de cambio (1 unidad = X euros)</label><div id="rates"></div></div>
+<div class="card"><h2>Categorías</h2><div class="chips" id="lcats"></div></div>
+<div class="card"><h2>Métodos de pago</h2><div class="chips" id="lpay"></div></div>
+<div class="card"><h2>Copia de seguridad</h2>
+<button class="btn" id="csv" style="margin-top:0">Exportar CSV (Excel / Sheets)</button>
+<button class="btn" id="json">Exportar copia (JSON)</button>
+<label>Importar copia (JSON)</label><input type="file" id="imp" accept=".json">
+</div>
+</section>
+</main>
+<nav>
+<button data-v="add" class="on">➕<br>Añadir</button><button data-v="hist">🧾<br>Historial</button>
+<button data-v="stats">📊<br>Estadísticas</button><button data-v="set">⚙️<br>Ajustes</button>
+</nav>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const SYM={EUR:'€',ANG:'ƒ',USD:'$',GBP:'£',HUF:'Ft'};
+const DAYS=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
+const DEF={exp:[],cats:['Comida','Transporte','Ocio','Casa'],pay:['Tarjeta','Efectivo'],base:'EUR',rates:{EUR:1,ANG:0.51,USD:0.85,GBP:1.15,HUF:0.0025}};
+let S;try{S=JSON.parse(localStorage.getItem('gastos'))||DEF}catch(e){S=DEF}
+const save=()=>localStorage.setItem('gastos',JSON.stringify(S));
+const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const conv=e=>e.amt*S.rates[e.cur]/S.rates[S.base];
+const money=(n,c=S.base)=>n.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' '+SYM[c];
+const wdi=s=>(new Date(s+'T12:00').getDay()+6)%7;
+let wdSel=new Set(),charts={};
+
+function fillSel(el,arr,extra){el.innerHTML=(extra||'')+arr.map(x=>`<option>${x}</option>`).join('')}
+function refresh(){
+  const cs=Object.keys(SYM);
+  fillSel($('#cur'),cs);$('#cur').value=localStorage.getItem('lastCur')||'EUR';
+  const c=$('#cat').value,p=$('#pay').value;
+  fillSel($('#cat'),S.cats);fillSel($('#pay'),S.pay);
+  if(S.cats.includes(c))$('#cat').value=c;if(S.pay.includes(p))$('#pay').value=p;
+  fillSel($('#fcat'),S.cats,'<option value="">Todas</option>');
+  fillSel($('#base'),cs);$('#base').value=S.base;
+  $('#rates').innerHTML=cs.filter(x=>x!='EUR').map(x=>`<div class="row" style="align-items:center;margin-bottom:6px"><span>1 ${x} =</span><input type="number" step="any" data-r="${x}" value="${S.rates[x]}"><span>€</span></div>`).join('');
+  $('#lcats').innerHTML=S.cats.map(x=>`<button class="ghost" data-del="cats" data-n="${x}">${x} ✕</button>`).join('');
+  $('#lpay').innerHTML=S.pay.map(x=>`<button class="ghost" data-del="pay" data-n="${x}">${x} ✕</button>`).join('');
+  hist();
+}
+function hist(){
+  const l=[...S.exp].sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id).slice(0,200);
+  $('#hist').innerHTML=l.length?l.map(e=>`<div class="item"><div><b>${e.cat}</b> · ${e.desc||'—'}<small>${e.date} · ${e.pay}</small></div><div style="text-align:right"><b>${money(e.amt,e.cur)}</b><br><button class="ghost" data-x="${e.id}">🗑</button></div></div>`).join(''):'<small>Aún no hay gastos.</small>';
+}
+// navegación
+$$('nav button').forEach(b=>b.onclick=()=>{
+  $$('nav button').forEach(x=>x.classList.toggle('on',x==b));
+  ['add','hist','stats','set'].forEach(v=>$('#v-'+v).classList.toggle('hide',v!=b.dataset.v));
+  if(b.dataset.v=='stats')stats();window.scrollTo(0,0);
+});
+// formulario
+$('#date').value=ymd(new Date());
+$('#f').onsubmit=e=>{e.preventDefault();
+  S.exp.push({id:Date.now(),amt:+$('#amt').value,cur:$('#cur').value,date:$('#date').value,cat:$('#cat').value,pay:$('#pay').value,desc:$('#desc').value.trim()});
+  localStorage.setItem('lastCur',$('#cur').value);save();$('#amt').value='';$('#desc').value='';hist();
+  const t=$('#toast');t.style.opacity=1;setTimeout(()=>t.style.opacity=0,1200);
+};
+document.addEventListener('click',e=>{
+  const t=e.target;
+  if(t.dataset.new){const n=(prompt(t.dataset.new=='cats'?'Nueva categoría:':'Nuevo método de pago:')||'').trim();
+    if(n&&!S[t.dataset.new].includes(n)){S[t.dataset.new].push(n);save();refresh();(t.dataset.new=='cats'?$('#cat'):$('#pay')).value=n}}
+  if(t.dataset.del&&confirm('¿Borrar "'+t.dataset.n+'"? (los gastos ya guardados se mantienen)')){S[t.dataset.del]=S[t.dataset.del].filter(x=>x!=t.dataset.n);save();refresh()}
+  if(t.dataset.x&&confirm('¿Borrar este gasto?')){S.exp=S.exp.filter(x=>x.id!=t.dataset.x);save();hist()}
+});
+// ajustes
+$('#base').onchange=e=>{S.base=e.target.value;save()};
+$('#rates').onchange=e=>{if(e.target.dataset.r){S.rates[e.target.dataset.r]=+e.target.value||1;save()}};
+function dl(name,txt,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type}));a.download=name;a.click()}
+$('#csv').onclick=()=>dl('gastos.csv','Fecha;Importe;Moneda;Categoria;Metodo;Descripcion\n'+S.exp.map(e=>[e.date,String(e.amt).replace('.',','),e.cur,e.cat,e.pay,'"'+e.desc.replace(/"/g,'""')+'"'].join(';')).join('\n'),'text/csv');
+$('#json').onclick=()=>dl('gastos-backup.json',JSON.stringify(S),'application/json');
+$('#imp').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(d.exp&&confirm('Esto reemplaza tus datos actuales. ¿Continuar?')){S=d;save();refresh()}}catch{alert('Archivo no válido')}};
+// estadísticas
+$('#wd').innerHTML=DAYS.map((d,i)=>`<button class="chip" data-w="${i}">${d}</button>`).join('');
+$('#wd').onclick=e=>{const i=e.target.dataset.w;if(i==null)return;wdSel.has(+i)?wdSel.delete(+i):wdSel.add(+i);e.target.classList.toggle('on');stats()};
+function preset(){
+  const p=$('#per').value,n=new Date();let a,b=n;
+  if(p=='m0')a=new Date(n.getFullYear(),n.getMonth(),1);
+  else if(p=='m1'){a=new Date(n.getFullYear(),n.getMonth()-1,1);b=new Date(n.getFullYear(),n.getMonth(),0)}
+  else if(p=='d30')a=new Date(n-29*864e5);
+  else if(p=='y0')a=new Date(n.getFullYear(),0,1);
+  else if(p=='d365')a=new Date(n.getFullYear()-1,n.getMonth(),n.getDate()+1);
+  else if(p=='all'){const m=S.exp.map(e=>e.date).sort()[0];$('#from').value=m||ymd(n);$('#to').value=ymd(n);return}
+  else return;
+  $('#from').value=ymd(a);$('#to').value=ymd(b);
+}
+$('#per').onchange=()=>{preset();stats()};
+$('#month').onchange=e=>{const[y,m]=e.target.value.split('-').map(Number);if(!y)return;
+  $('#from').value=ymd(new Date(y,m-1,1));$('#to').value=ymd(new Date(y,m,0));$('#per').value='x';stats()};
+['from','to'].forEach(i=>$('#'+i).onchange=()=>{$('#per').value='x';stats()});
+$('#fcat').onchange=stats;
+function draw(id,type,labels,data,opt={}){
+  charts[id]&&charts[id].destroy();
+  const pal=['#4f46e5','#0ea5e9','#10b981','#f59e0b','#ef4444','#8b5cf6','#ec4899','#14b8a6','#84cc16','#64748b'];
+  charts[id]=new Chart($('#'+id),{type,data:{labels,datasets:[{data,backgroundColor:type=='bar'?'#4f46e5':pal,borderWidth:0,borderRadius:4}]},
+   options:{indexAxis:opt.h?'y':'x',plugins:{legend:{display:type!='bar',position:'bottom'}},maintainAspectRatio:true}});
+}
+function stats(){
+  if(!$('#from').value)preset();
+  const f=$('#from').value,t=$('#to').value,fc=$('#fcat').value;
+  const L=S.exp.filter(e=>e.date>=f&&e.date<=t&&(!wdSel.size||wdSel.has(wdi(e.date)))&&(!fc||e.cat==fc));
+  const tot=L.reduce((s,e)=>s+conv(e),0),days=Math.max(1,Math.round((new Date(t)-new Date(f))/864e5)+1);
+  const mx=L.reduce((m,e)=>conv(e)>m?conv(e):m,0);
+  $('#kpi').innerHTML=`<div><small>Total</small><div class="big">${money(tot)}</div></div><div><small>Nº de gastos</small><div class="big">${L.length}</div></div><div><small>Media por día</small><b>${money(tot/days)}</b></div><div><small>Gasto más alto</small><b>${money(mx)}</b></div>`;
+  const pc={};L.forEach(e=>pc[e.cur]=(pc[e.cur]||0)+e.amt);
+  $('#curtot').textContent='En moneda original: '+(Object.entries(pc).map(([c,v])=>money(v,c)).join(' · ')||'—');
+  const grp=k=>{const o={};L.forEach(e=>{const x=k(e);o[x]=(o[x]||0)+conv(e)});return o};
+  const r=n=>Math.round(n*100)/100;
+  const bc=Object.entries(grp(e=>e.cat)).sort((a,b)=>b[1]-a[1]);
+  draw('c1','doughnut',bc.map(x=>x[0]),bc.map(x=>r(x[1])));
+  $('#catlist').innerHTML=bc.map(([c,v])=>`<div class="item"><span>${c}</span><span><b>${money(v)}</b> <small style="display:inline"> ${tot?Math.round(v/tot*100):0}%</small></span></div>`).join('');
+  const byM=days>62,tg=grp(e=>byM?e.date.slice(0,7):e.date),keys=Object.keys(tg).sort();
+  draw('c2','bar',keys,keys.map(k=>r(tg[k])));
+  const wg=grp(e=>wdi(e.date));draw('c3','bar',DAYS,DAYS.map((_,i)=>r(wg[i]||0)));
+  const pg=Object.entries(grp(e=>e.pay)).sort((a,b)=>b[1]-a[1]);
+  draw('c4','bar',pg.map(x=>x[0]),pg.map(x=>r(x[1])),{h:1});
+}
+refresh();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
